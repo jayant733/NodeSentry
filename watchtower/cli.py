@@ -5,6 +5,7 @@ Subcommands:
   watchtower check            - run all checks once and print results, then exit
   watchtower history          - show recent breached checks from storage
   watchtower init-config      - write a starter config.yaml
+  watchtower serve            - run a read-only web dashboard (view from any browser)
 """
 from __future__ import annotations
 
@@ -73,6 +74,10 @@ def _build_parser() -> argparse.ArgumentParser:
     init_cfg = sub.add_parser("init-config", help="Write a starter config.yaml")
     init_cfg.add_argument("-o", "--output", default="config.yaml", help="Output path")
 
+    serve = sub.add_parser("serve", help="Run a read-only web dashboard")
+    serve.add_argument("--host", default="0.0.0.0", help="Bind host (default 0.0.0.0)")
+    serve.add_argument("--port", type=int, default=8000, help="Bind port (default 8000)")
+
     return parser
 
 
@@ -105,6 +110,12 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "run":
         engine = Engine(config)
         engine.run_forever()
+        return 0
+
+    if args.command == "serve":
+        from watchtower.web import create_app
+        app = create_app(config)
+        app.run(host=args.host, port=args.port)
         return 0
 
     if args.command == "history":
