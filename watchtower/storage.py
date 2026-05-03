@@ -1,4 +1,9 @@
-"""SQLite-backed storage for check results and remediation actions."""
+"""SQLite-backed storage for check results and remediation actions.
+
+Uses stdlib sqlite3 directly (no ORM) - deliberate choice for a project
+this size. An ORM would be overkill for two tables and adds a dependency
+without adding clarity.
+"""
 from __future__ import annotations
 
 import sqlite3
@@ -33,6 +38,15 @@ CREATE INDEX IF NOT EXISTS idx_check_results_timestamp ON check_results(timestam
 
 
 class Storage:
+    """SQLite connection, opened per-call rather than held open for the
+    life of the object. This costs a little connection-setup overhead but
+    makes Storage safe to share across threads - which matters once the
+    web dashboard (Flask, multi-threaded by default) reads from the same
+    database a background monitor loop is writing to. A single long-lived
+    connection is NOT thread-safe in sqlite3 without extra locking; this
+    sidesteps that entirely.
+    """
+
     def __init__(self, db_path: str | Path):
         self.db_path = str(db_path)
         with self._connect() as conn:
@@ -70,8 +84,23 @@ class Storage:
             )
             return cur.fetchall()
 
+    def history(self, check_name: str, limit: int = 60) -> list[sqlite3.Row]:
+        """Returns the most recent `limit` results for one check, oldest
+        first (chart-ready order). Used to render trend charts - unlike
+        recent_incidents, this includes non-breached values too, since a
+        chart needs the full trend, not just the breach moments.
+        """
+        with self._connect() as conn:
+            cur = conn.execute(
+                "SELECT timestamp, value FROM check_results WHERE name = ? "
+                "ORDER BY timestamp DESC LIMIT ?",
+                (check_name, limit),
+            )
+            rows = cur.fetchall()
+            return list(reversed(rows))
+
     def close(self) -> None:
-        pass
+        pass  # no persistent connection to close; kept for API compatibility
 
     def __enter__(self) -> Storage:
         return self
