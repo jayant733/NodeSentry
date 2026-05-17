@@ -6,6 +6,7 @@ Subcommands:
   watchtower history          - show recent breached checks from storage
   watchtower init-config      - write a starter config.yaml
   watchtower serve            - run a read-only web dashboard (view from any browser)
+  watchtower agent            - run the Prometheus-metrics agent (for fleet monitoring)
 """
 from __future__ import annotations
 
@@ -78,6 +79,11 @@ def _build_parser() -> argparse.ArgumentParser:
     serve.add_argument("--host", default="0.0.0.0", help="Bind host (default 0.0.0.0)")
     serve.add_argument("--port", type=int, default=8000, help="Bind port (default 8000)")
 
+    agent = sub.add_parser("agent", help="Run the Prometheus-metrics agent")
+    agent.add_argument("--host", default="0.0.0.0", help="Bind host (default 0.0.0.0)")
+    agent.add_argument("--port", type=int, default=9100, help="Bind port (default 9100)")
+    agent.add_argument("--hostname", default=None, help="Override reported hostname label")
+
     return parser
 
 
@@ -115,6 +121,12 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "serve":
         from watchtower.web import create_app
         app = create_app(config)
+        app.run(host=args.host, port=args.port)
+        return 0
+
+    if args.command == "agent":
+        from watchtower.agent import create_agent_app
+        app = create_agent_app(config, hostname=args.hostname)
         app.run(host=args.host, port=args.port)
         return 0
 
